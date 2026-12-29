@@ -24,7 +24,7 @@ def free_port():
         return s.getsockname()[1]
 
 
-class Board(unittest.TestCase):
+class BoardBase(unittest.TestCase):
     """테스트마다 새 임시 설정 폴더와 새 서버를 쓴다."""
 
     def setUp(self):
@@ -96,6 +96,7 @@ class Board(unittest.TestCase):
     def read_settings(self):
         return json.loads(self.settings.read_text(encoding="utf-8"))
 
+class Board(BoardBase):
     # ---------- 접근 제한 ----------
     def test_page_needs_key(self):
         self.assertEqual(self.call("GET", "/", token=False)[0], 403)
@@ -259,6 +260,60 @@ class Board(unittest.TestCase):
     def test_does_not_delete_skill_it_did_not_make(self):
         self.assertEqual(self.post("/api/flow/delete", {"id": "demo"})[0], 400)
         self.assertTrue((self.claude / "skills" / "demo" / "SKILL.md").is_file())
+
+
+class McpList(unittest.TestCase):
+    """`claude mcp list` 출력 읽기."""
+
+    SAMPLE = """Checking MCP server health…
+
+claude.ai Slack: https://mcp.slack.com/mcp - ✔ Connected
+claude.ai Google Calendar 33a275df: https://calendarmcp.googleapis.com/mcp/v1 - ✔ Connected
+claude.ai PlayMCP: https://playmcp.kakao.com/mcp - ! Needs authentication
+plugin:exa:exa: https://mcp.exa.ai/mcp (HTTP) - ! Needs authentication
+plugin:data:snowflake:  (HTTP) - - Not configured
+plugin:product-management:google calendar:  (HTTP) - - Not configured
+chrome-devtools: npx -y chrome-devtools-mcp@1.15.0 --autoConnect - - Not checked (folder not trusted; run `claude` here)
+claude.ai Spotify: https://example.net/mcp - ⊘ Disabled for this project (re-enable via /mcp)
+"""
+
+    def test_parse(self):
+        sys.path.insert(0, str(ROOT))
+        import mcplist
+        got = mcplist.parse(self.SAMPLE)
+        self.assertEqual(got, {
+            "claude.ai Slack": "연결됨", "claude.ai Google Calendar 33a275df": "연결됨", "claude.ai PlayMCP": "로그인 필요",
+            "plugin:exa:exa": "로그인 필요", "plugin:data:snowflake": "설정 안 됨",
+            "plugin:product-management:google calendar": "설정 안 됨", "chrome-devtools": "확인 안 함",
+            "claude.ai Spotify": "이 폴더에서 꺼짐"})
+        self.assertEqual(mcplist.parse("Checking MCP server health…\n\nNo MCP servers configured.\n"), {})
+        self.assertEqual([mcplist.group_of(n) for n in ("claude.ai Slack", "plugin:exa:exa", "chrome-devtools", "plugin:x")],
+                         ["connector", "plugin", None, None])
+
+
+class Seen(BoardBase):
+    """실제 목록에서 본 서버 이름이 기억돼 있으면, 과거 연결 기록에 없어도 스위치가 붙는다."""
+
+    def setUp(self):
+        super().setUp()
+        self.stop()
+        (self.claude / "board" / "mcp-seen.json").write_text(json.dumps({
+            "claude.ai Extra 33a275df": {"status": "연결됨", "at": "2026-01-01"},
+            "plugin:data:snowflake": {"status": "설정 안 됨", "at": "2026-01-01"},
+            "plugin:old:gone": {"status": "", "at": "2026-01-01"},
+            "not-a-connector": {"status": "연결됨", "at": "2026-01-01"}}), encoding="utf-8")
+        self.start()
+
+    def test_seen_servers_get_switches(self):
+        s = self.call("GET", "/api/state")[1]
+        self.assertFalse(s["probing"])                                       # 시험용 설정에서는 실제 목록을 읽지 않는다
+        other = {m["real"]: m for m in s["mcpOther"] if m.get("canBlock")}
+        self.assertEqual(other["claude.ai Extra 33a275df"]["group"], "connector")
+        self.assertIn("설정 안 됨", other["plugin:data:snowflake"]["origin"])
+        self.assertIn("plugin:old:gone", other)
+        self.assertNotIn("not-a-connector", other)
+        self.assertEqual(self.post("/api/mcp/block", {"name": "claude.ai Extra 33a275df", "blocked": True})[0], 200)
+        self.assertEqual(self.read_settings()["deniedMcpServers"], [{"serverName": "claude.ai Extra 33a275df"}])
 
 
 class OpenScript(unittest.TestCase):

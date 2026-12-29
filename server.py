@@ -19,6 +19,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import analyze
+import mcplist
 import origin
 import usage
 
@@ -347,6 +348,61 @@ MCP_GROUP = {"connector": "claude.ai 커넥터", "plugin": "플러그인", "proj
 BLOCKABLE = set(MCP_GROUP)                    # 차단 목록으로 켜고 끌 수 있는 종류
 
 
+# ---------- 실제 서버 목록 ----------
+# 과거 연결 기록만으로는 빠지는 서버가 있어 `claude mcp list` 를 직접 읽는다.
+# 신뢰 등록이 안 된 빈 폴더에서 돌리므로 내 PC의 stdio 서버(npx 등)는 실행되지 않는다(시험: "Not checked"로 나옴).
+MCP_SEEN = DATA / "mcp-seen.json"            # 한 번이라도 목록에 나온 서버. 차단하면 목록에서 사라지므로 이름을 기억해 둔다
+PROBE_EVERY = 1800
+_probe = {"at": 0, "running": False, "error": ""}
+
+
+def probe_allowed():
+    return (os.environ.get("BOARD_NO_PROBE") != "1" and shutil.which("claude") is not None
+            and CLAUDE_JSON.resolve() == (Path.home() / ".claude.json").resolve())
+
+
+def mcp_seen():
+    d = read_json(MCP_SEEN)
+    return d if isinstance(d, dict) else {}
+
+
+def mcp_probe():
+    """실제 서버 목록을 읽어 기억해 둔 이름에 합친다. 잠금 밖에서 부른다(7초쯤 걸린다)."""
+    if _probe["running"] or not probe_allowed():
+        return
+    _probe["running"] = True
+    try:
+        folder = DATA / "probe"
+        folder.mkdir(parents=True, exist_ok=True)
+        r = subprocess.run([shutil.which("claude"), "mcp", "list"], capture_output=True, text=True, timeout=120, cwd=str(folder))
+        live = mcplist.parse(r.stdout)
+        if r.returncode != 0 or not live:
+            _probe["error"] = "claude mcp list 가 목록을 주지 않았습니다"
+            return
+        today = time.strftime("%Y-%m-%d")
+        with LOCK:
+            seen = mcp_seen()
+            for name in seen:
+                if name not in live:
+                    seen[name] = dict(seen[name], status="")          # 차단했거나 연결을 끊은 서버
+            for name, status in live.items():
+                if mcplist.group_of(name):
+                    seen[name] = {"status": status, "at": today}
+            write_json(MCP_SEEN, seen, 0o600)
+            _catalog["at"] = 0
+        _probe["error"] = ""
+    except (OSError, subprocess.SubprocessError) as e:
+        _probe["error"] = "%s: %s" % (type(e).__name__, e)
+    finally:
+        _probe.update(running=False, at=time.time())
+
+
+def probe_worker():
+    while True:
+        mcp_probe()
+        time.sleep(PROBE_EVERY)
+
+
 def mcp_denied():
     """사용자 settings.json 의 deniedMcpServers 가운데 이름으로 막은 것."""
     rows = read_json(CLAUDE / "settings.json").get("deniedMcpServers")
@@ -397,6 +453,18 @@ def mcp_catalog():
         put(name, "user", "사용자 범위", "~/.claude.json 의 mcpServers")
     for name in read_json(PARKED):
         put(name, "user", "꺼짐(보관)", "보드가 보관 중")
+    denied = mcp_denied()
+    for name, info in sorted(mcp_seen().items()):     # 실제 목록에서 본 서버가 과거 기록보다 먼저다
+        group = mcplist.group_of(name)
+        if not group or not isinstance(info, dict):
+            continue
+        status = info.get("status") or ""
+        note = " · " + status if status in ("로그인 필요", "설정 안 됨", "연결 실패") else ""
+        where = ("실제 서버 목록에서 확인 (claude mcp list) · 상태: %s" % status if status else
+                 "차단 목록에 있음 (~/.claude/settings.json 의 deniedMcpServers)" if name in denied else
+                 "지금은 서버 목록에 없음 (마지막으로 본 날 %s)" % info.get("at", "?"))
+        put(name, group, MCP_GROUP[group] + note, where)
+        out[tool_name(name)]["status"] = status
     for path, proj in (j.get("projects") or {}).items():
         if not isinstance(proj, dict):
             continue
@@ -576,7 +644,7 @@ def state():
         "agents": [with_use(a, "agent:" + a["name"]) for a in list_agents()],
         "mcp": [with_use(m, "mcp:" + m["name"]) for m in list_mcp()], "flows": list_flows(),
         "mcpOther": [n for n in mcp_nodes([]) if n["group"] != "user"],
-        "usageDays": USAGE_DAYS,
+        "usageDays": USAGE_DAYS, "probing": _probe["running"] or (probe_allowed() and not _probe["at"]),
         "external": [{"id": x["id"], "label": x["label"], "available": shutil.which(x["bin"]) is not None,
                       "cmd": x["cmd"].format(model="", file="프롬프트파일")} for x in EXTERNAL],
         "translating": ko_pending(),
@@ -1086,6 +1154,7 @@ if __name__ == "__main__":
     if KO_AUTO:
         threading.Thread(target=ko_worker, daemon=True).start()
     threading.Thread(target=pack_worker, daemon=True).start()
+    threading.Thread(target=probe_worker, daemon=True).start()
     try:
         srv.serve_forever()
     except KeyboardInterrupt:

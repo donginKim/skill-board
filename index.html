@@ -642,6 +642,7 @@ document.querySelectorAll(".tabs button").forEach(btn => btn.addEventListener("c
 }));
 async function load(keep){
   try { S = await api("/api/state"); } catch(e){ toast(e.message, true); return false; }
+  if (S.probing) { clearTimeout(load.t); load.t = setTimeout(() => load(true), 5000); }   // 실제 서버 목록을 다 읽으면 다시 그린다
   renderPalette(); renderConf();
   if (keep && flow) { renderFlowBar(); renderCanvas(); }                 // 편집 중이면 그대로 둔다
   else pickFlow(flow && S.flows.some(f => f.id === flow.id) ? flow.id : (S.flows[0] ? S.flows[0].id : null));
