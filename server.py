@@ -1010,6 +1010,8 @@ class H(BaseHTTPRequestHandler):
                 return self.send(403, "터미널에 출력된 주소 전체(k=... 포함)로 열어 주세요.".encode("utf-8"), "text/plain; charset=utf-8")
             html = (HERE / "index.html").read_text(encoding="utf-8").replace("__TOKEN__", TOKEN)
             return self.send(200, html.encode("utf-8"), "text/html; charset=utf-8")
+        if path == "/api/ping":                   # 실행 스크립트가 "이 포트의 서버가 보드인지" 확인하는 데 쓴다
+            return self.send(200, {"ok": True})
         if path == "/api/state":
             try:
                 with LOCK:

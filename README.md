@@ -1,5 +1,42 @@
 # Claude 보드
 
+## 설치 (Claude Code 플러그인)
+
+필요한 것: Python 3.9 이상, 로그인된 `claude` CLI. 추가로 설치할 패키지는 없습니다.
+
+```
+/plugin marketplace add <이 저장소 주소 또는 내려받은 폴더 경로>
+/plugin install skill-board@claude-board
+```
+
+그다음 Claude Code에서 아래 명령으로 엽니다. 서버가 없으면 띄운 뒤 브라우저로 엽니다.
+
+```
+/skill-board:open
+```
+
+| 명령 | 하는 일 |
+|---|---|
+| `/skill-board:open` | 보드 열기 (필요하면 서버 시작) |
+| `/skill-board:open status` | 실행 중인지, 자동 실행에 등록돼 있는지 보기 |
+| `/skill-board:open stop` | 이 명령이 띄운 서버 끄기 |
+| `/skill-board:open autostart` | 로그인할 때 자동으로 뜨게 등록 (macOS) |
+| `/skill-board:open autostart-off` | 자동 실행 해제 |
+
+플러그인 없이 쓰려면 저장소를 내려받아 `sh scripts/open.sh`를 실행하면 됩니다.
+
+### 이 도구가 고치는 파일
+
+화면에서 무언가를 바꿀 때만 고치고, 고치기 전에 `~/.claude/board/backups`에 사본을 남깁니다.
+
+- `~/.claude/settings.json`: 스킬 켜고 끄기(`skillOverrides`), 커넥터·플러그인 MCP 차단(`deniedMcpServers`)
+- `~/.claude/agents/*.md`: 에이전트 모델
+- `~/.claude.json`: 사용자 범위 MCP 켜고 끄기 (`claude mcp` 명령을 거쳐서)
+- `~/.claude/skills/flow-*`, `~/.claude/workflows/wf-*.js`: 보드에서 만든 플로우
+- `~/.claude/board/`: 키, 캐시, 보관한 MCP 정의, 로그
+
+서버는 이 PC(`127.0.0.1`)에서만 열리고, 주소에 든 키가 있어야 화면이 뜹니다. 대화 기록은 사용 횟수와 출처를 세는 데만 읽고 밖으로 보내지 않습니다. 영어 설명을 번역할 때만 설명 문구를 `claude` CLI로 보냅니다(`BOARD_NO_TRANSLATE=1`로 끌 수 있음).
+
 Claude Code의 스킬·에이전트·MCP·플로우 설정을 화면에서 끌어다 놓아 바꾸는 로컬 도구.
 설정 파일만 고치고, 실행은 Claude Code가 한다.
 

@@ -1,0 +1,15 @@
+{
+  "name": "skill-board",
+  "metadata": {
+    "description": "Claude Code의 스킬·에이전트·MCP 서버를 브라우저에서 관리하는 로컬 화면"
+  },
+  "owner": {
+    "name": "skill-board"
+  },
+  "plugins": [
+    {
+      "name": "skill-board",
+      "source": "./"
+    }
+  ]
+}
