@@ -2,5 +2,13 @@
   "name": "skill-board",
   "description": "스킬·에이전트·MCP 서버를 브라우저 화면에서 켜고 끄고, 플로우를 끌어다 짜고, 사용 횟수와 출처를 보는 로컬 관리 화면. /skill-board:open 로 엽니다.",
   "version": "0.1.0",
-  "keywords": ["skills", "agents", "mcp", "settings", "dashboard", "workflow"]
+  "keywords": [
+    "skills",
+    "agents",
+    "mcp",
+    "settings",
+    "dashboard",
+    "workflow"
+  ],
+  "license": "MIT"
 }
