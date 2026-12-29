@@ -30,7 +30,32 @@ AGENTS = CLAUDE / "agents"
 DATA = CLAUDE / "board"                      # 보관한 MCP 정의, 백업
 PARKED = DATA / "mcp-parked.json"
 PORT = int(os.environ.get("BOARD_PORT", "8790"))
-TOKEN = secrets.token_urlsafe(24)
+
+
+def load_token():
+    """화면 주소에 들어가는 키. 처음 한 번만 만들어 ~/.claude/board/token 에 두고 다시 쓴다(주소 고정).
+    바꾸려면 그 파일을 지우고 서버를 다시 띄운다."""
+    f = DATA / "token"
+    try:
+        saved = f.read_text(encoding="utf-8").strip()
+        if re.match(r"^[A-Za-z0-9_-]{24,}$", saved) and not f.is_symlink():
+            return saved
+    except OSError:
+        pass
+    made = secrets.token_urlsafe(24)
+    try:
+        DATA.mkdir(parents=True, exist_ok=True)
+        os.chmod(DATA, 0o700)
+        fd = os.open(str(f), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w") as fh:
+            fh.write(made + "\n")
+        os.chmod(f, 0o600)
+    except OSError:
+        pass                                     # 저장하지 못하면 이번 실행에만 쓰는 키가 된다
+    return made
+
+
+TOKEN = load_token()
 FLOW_MARK = "claude-board-flow"
 SKILL_PREV = DATA / "skill-prev.json"       # 끄기 전에 있던 skillOverrides 값
 LOCK = threading.Lock()                      # 설정 파일을 읽고 쓰는 요청은 한 번에 하나만 처리한다

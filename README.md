@@ -52,6 +52,12 @@ Python 3.9 이상, 추가 설치 없음. 포트를 고정하려면 `BOARD_PORT`�
 - 스킬 단계와 다른 AI(Codex·Gemini·Antigravity) 단계는 서브에이전트가 지시문을 읽고 스킬을 부르거나 CLI를 실행합니다. 순서는 지켜지지만 그 안의 동작은 여전히 지시문에 달려 있습니다.
 - 각 작업에는 앞 단계 결과 전체가 넘어갑니다. 결과가 길면 토큰을 많이 씁니다.
 
+## 주소 고정과 자동 실행
+
+- 화면 주소의 키는 처음 한 번만 만들어 `~/.claude/board/token`(권한 600)에 두고 다시 씁니다. 그래서 주소가 바뀌지 않아 즐겨찾기에 넣어 둘 수 있습니다. 키를 바꾸려면 그 파일을 지우고 서버를 다시 띄웁니다.
+- 로그인할 때 자동으로 띄우려면 `~/Library/LaunchAgents`에 로그인 항목(plist)을 두고 `launchctl bootstrap gui/$(id -u) <plist>`로 등록합니다. 로그인 항목은 터미널의 `PATH`를 물려받지 않으므로 `claude`·`codex` 등이 있는 경로를 `EnvironmentVariables`의 `PATH`에 넣어야 합니다.
+- 코드를 고친 뒤에는 `launchctl kickstart -k gui/$(id -u)/<Label>`로 다시 띄워야 반영됩니다. 로그는 `~/.claude/board/server.log`에 남습니다.
+
 ## MCP 서버의 종류
 
 켜고 끌 수 있는 것은 사용자 범위(`~/.claude.json`의 `mcpServers`)뿐입니다. 그 밖의 서버는 어디서 온 것인지 갈라서 보기 전용으로 보여 줍니다.
