@@ -505,11 +505,13 @@ function renderConf(){
       lane("꺼짐","off", d => d.type==="mcp" && d.enabled, d => setMcp(d, false), mc(false), S.notes.mcp)));
   // 사용자 범위 밖의 MCP: 보기 전용
   const groups2 = {}; for (const m of S.mcpOther || []) (groups2[m.group] = groups2[m.group] || []).push(m);
-  const otherBoard = el("div",{class:"board"}, el("h2",{},"다른 곳에서 관리되는 MCP", el("small",{},"보기 전용 · 여기서는 켜고 끌 수 없습니다")),
+  const blockSw = m => m.canBlock ? toggle(!m.blocked, `${m.real} ${m.blocked ? "켜기 (차단 풀기)" : "끄기 (모든 폴더에서 차단)"}`,
+    on => act("/api/mcp/block",{name:m.real,blocked:!on},`${m.real} ${on ? "켬" : "끔 · 새 세션부터 적용"}`)) : null;
+  const otherBoard = el("div",{class:"board"}, el("h2",{},"다른 곳에서 관리되는 MCP", el("small",{},"스위치를 끄면 모든 폴더에서 차단됩니다(settings.json 의 deniedMcpServers) · 새 세션부터 적용 · 스위치 없는 것은 보기 전용")),
     el("div",{class:"lanes"}, ["connector","plugin","project","app","gone"].filter(g => groups2[g]).map(g =>
       el("div",{class:"lane"}, el("div",{class:"lh"}, `${MCP_GROUP_KO[g]} · ${groups2[g].length}`),
         groups2[g].sort((x, y) => y.uses - x.uses || x.name.localeCompare(y.name)).map(m =>
-          card("mcp", m.label || m.name, m.where, [useTag(m), m.origin !== MCP_GROUP_KO[g] ? m.origin.replace(MCP_GROUP_KO[g] + " · ", "") : null, m.sure ? null : "추정"], null, m.where))))));
+          card("mcp", m.label || m.name, m.where, [useTag(m), m.blocked ? el("span",{class:"tag warn"},"차단됨") : null, m.origin !== MCP_GROUP_KO[g] ? m.origin.replace(MCP_GROUP_KO[g] + " · ", "") : null, m.sure ? null : "추정"], null, m.where, blockSw(m)))))));
   b.replaceChildren(skillBoard, agentBoard, mcpBoard, otherBoard);
 }
 
@@ -558,6 +560,7 @@ function renderMap(){
         const b = el("button",{class:`nd k-${n.origin === "보드 플로우" ? "flow" : n.kind}` + (n.id === sel ? " sel" : near.has(n.id) ? " hit" : ""),
             title:n.desc || n.name, "data-id":n.id, "data-col":ci, onclick:() => pick(n.id)},
           el("span",{class:"dot"}), el("span",{class:"nm"}, n.label || n.name), useTag(n),
+          n.kind === "mcp" && n.blocked ? el("span",{class:"tag warn", title:"settings.json 의 deniedMcpServers 로 차단해 둔 서버"}, "차단됨") :
           n.kind === "mcp" && n.group && !WARN_ORIGIN.includes(n.origin) ? el("span",{class:"tag", title:n.where}, n.origin) :
           WARN_ORIGIN.includes(n.origin) ? el("span",{class:"tag warn"}, n.origin) : unused ? el("span",{class:"tag", title:"분석한 문서 안에서 이 이름을 부르는 곳을 찾지 못했습니다. 쓰이지 않는다는 뜻은 아닙니다."},"명시적 참조 없음") :
           ["동기화","플러그인","보드 플로우","기본 제공"].includes(n.origin) ? el("span",{class:"tag"}, n.origin) : null);

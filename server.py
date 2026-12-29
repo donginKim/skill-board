@@ -343,6 +343,41 @@ APP_MCP = {"computer-use": "Claude 데스크톱 앱의 컴퓨터 제어", "claud
 _catalog = {"at": 0, "data": {}}
 
 
+MCP_GROUP = {"connector": "claude.ai 커넥터", "plugin": "플러그인", "project": "프로젝트 범위"}
+BLOCKABLE = set(MCP_GROUP)                    # 차단 목록으로 켜고 끌 수 있는 종류
+
+
+def mcp_denied():
+    """사용자 settings.json 의 deniedMcpServers 가운데 이름으로 막은 것."""
+    rows = read_json(CLAUDE / "settings.json").get("deniedMcpServers")
+    return {r["serverName"] for r in rows if isinstance(r, dict) and isinstance(r.get("serverName"), str)} if isinstance(rows, list) else set()
+
+
+def set_mcp_block(name, blocked):
+    """커넥터·플러그인·프로젝트 범위 서버를 모든 폴더에서 막거나 푼다.
+    Claude Code 문서에 있는 deniedMcpServers(serverName)를 쓴다. 시험: 막으면 그 서버는 세션과 `claude mcp list`에서 빠진다."""
+    c = next((c for c in mcp_catalog().values() if c["name"] == name), None)
+    if not c or c["group"] not in BLOCKABLE or not c["sure"]:
+        raise Bad("여기서 켜고 끌 수 없는 서버입니다: %s" % name)
+    path = CLAUDE / "settings.json"
+    j = read_json(path)
+    rows = j.get("deniedMcpServers")
+    if rows is not None and not isinstance(rows, list):
+        raise Bad("settings.json 의 deniedMcpServers 형식을 알 수 없어 고치지 않았습니다")
+    rows = list(rows or [])
+    mine = lambda r: isinstance(r, dict) and r.get("serverName") == name      # 주소·명령으로 막은 다른 줄은 건드리지 않는다
+    if blocked == any(mine(r) for r in rows):
+        return
+    rows = rows + [{"serverName": name}] if blocked else [r for r in rows if not mine(r)]
+    if rows:
+        j["deniedMcpServers"] = rows
+    else:
+        j.pop("deniedMcpServers", None)
+    backup(path)
+    write_json(path, j)
+    _catalog["at"] = 0
+
+
 def tool_name(name):
     """도구 이름(mcp__<서버>__<도구>)에 쓰이는 서버 이름 꼴."""
     return re.sub(r"[^A-Za-z0-9_-]", "_", name)
@@ -382,6 +417,9 @@ def mcp_catalog():
             put(name, "plugin", "플러그인 · 로그인 안 됨", "%s 플러그인이 가져온 서버. 아직 로그인하지 않음" % parts[1])
         elif str(name).startswith("claude.ai "):
             put(name, "connector", "claude.ai 커넥터 · 로그인 안 됨", "claude.ai 커넥터. 아직 로그인하지 않음")
+    for name in sorted(mcp_denied()):                 # 차단한 서버는 다른 목록에서 사라질 수 있어 여기서도 채운다
+        group = "connector" if name.startswith("claude.ai ") else "plugin" if name.startswith("plugin:") else "project"
+        put(name, group, MCP_GROUP[group], "차단 목록에 있음 (~/.claude/settings.json 의 deniedMcpServers)")
     for name, what in APP_MCP.items():
         put(name, "app", "Claude 앱 제공", what, False)
     _catalog.update(at=time.time(), data=out)
@@ -403,6 +441,17 @@ def mcp_class(name):
 
 def mcp_nodes(nodes):
     """분석 지도의 MCP 항목에 종류를 붙이고, 문서에는 없지만 쓰였거나 연결된 서버를 더한다."""
+    return [mcp_switch(n) for n in mcp_nodes_raw(nodes)]
+
+
+def mcp_switch(n):
+    if n.get("kind") != "mcp" or n.get("group") not in BLOCKABLE:
+        return n
+    real = n.get("label") or n["name"]
+    return dict(n, real=real, canBlock=bool(n.get("sure")), blocked=real in mcp_denied())
+
+
+def mcp_nodes_raw(nodes):
     counts = usage_counts()
     out, seen = [], set()
     for n in nodes:
@@ -991,6 +1040,8 @@ class H(BaseHTTPRequestHandler):
                     set_skill(str(b.get("name", "")), bool(b.get("enabled")))
                 elif p == "/api/agent":
                     set_agent_model(str(b.get("name", "")), str(b.get("model", "")))
+                elif p == "/api/mcp/block":
+                    set_mcp_block(str(b.get("name", "")), bool(b.get("blocked")))
                 elif p == "/api/mcp":
                     set_mcp(str(b.get("name", "")), bool(b.get("enabled")))
                 elif p == "/api/flow":
