@@ -5,7 +5,7 @@
 필요한 것: Python 3.9 이상, 로그인된 `claude` CLI. 추가로 설치할 패키지는 없습니다.
 
 ```
-/plugin marketplace add <이 저장소 주소 또는 내려받은 폴더 경로>
+/plugin marketplace add donginKim/skill-board
 /plugin install skill-board@skill-board
 ```
 

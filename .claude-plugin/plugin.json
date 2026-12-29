@@ -10,5 +10,7 @@
     "dashboard",
     "workflow"
   ],
-  "license": "MIT"
+  "license": "MIT",
+  "repository": "https://github.com/donginKim/skill-board",
+  "homepage": "https://github.com/donginKim/skill-board"
 }
