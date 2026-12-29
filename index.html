@@ -1,0 +1,635 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Claude 보드</title>
+<style>
+:root{
+  color-scheme:light dark;
+  --bg:#f4f2ee; --panel:#fffdf9; --line:#ddd7cc; --ink:#22201c; --mute:#7a7468;
+  --accent:#c2552d; --accent-soft:#f6e3d9; --ok:#2f7d5b; --off:#a39c8e; --warn:#a8741a;
+  --agent:#3b6ea8; --skill:#7a5aa8; --ext:#2f7d5b; --claude:#c2552d; --mcp:#52606d;
+  --shadow:0 1px 2px rgba(40,30,10,.08),0 4px 14px rgba(40,30,10,.06);
+}
+@media (prefers-color-scheme:dark){
+  :root{--bg:#191815;--panel:#23211d;--line:#3a362f;--ink:#ece7dc;--mute:#9a9385;
+    --accent:#e07a4f;--accent-soft:#3b2a22;--ok:#5fb58c;--off:#6e685d;--warn:#d6a147;
+    --agent:#7fa9dc;--skill:#b295dc;--ext:#5fb58c;--claude:#e07a4f;--mcp:#9aa7b3;
+    --shadow:0 1px 2px rgba(0,0,0,.4),0 4px 14px rgba(0,0,0,.3);}
+}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);
+  font:14px/1.5 -apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Pretendard","Noto Sans KR",sans-serif;
+  display:flex;flex-direction:column}
+button,select,input,textarea{font:inherit;color:inherit}
+header{display:flex;align-items:center;gap:16px;padding:10px 18px;border-bottom:1px solid var(--line);background:var(--panel)}
+header h1{font-size:16px;margin:0;letter-spacing:-.01em}
+.tabs{display:flex;gap:4px;background:var(--bg);padding:3px;border-radius:9px}
+.tabs button{border:0;background:transparent;padding:5px 14px;border-radius:7px;cursor:pointer;color:var(--mute)}
+.tabs button.on{background:var(--panel);color:var(--ink);box-shadow:var(--shadow)}
+.grow{flex:1}
+.note{color:var(--mute);font-size:12px}
+main{flex:1;min-height:0;display:flex}
+.view{display:none;flex:1;min-width:0;min-height:0}
+.view.on{display:flex}
+
+/* buttons */
+.btn{border:1px solid var(--line);background:var(--panel);padding:5px 12px;border-radius:7px;cursor:pointer}
+.btn:hover{border-color:var(--mute)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+.btn.primary:disabled{opacity:.45;cursor:default}
+.btn.danger{color:var(--accent)}
+.field{border:1px solid var(--line);background:var(--panel);border-radius:7px;padding:5px 8px}
+.field:focus{outline:2px solid var(--accent-soft);border-color:var(--accent)}
+
+/* palette */
+.palette{width:250px;flex:none;border-right:1px solid var(--line);background:var(--panel);overflow:auto;padding:12px}
+.palette h3{font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:var(--mute);margin:14px 0 6px}
+.palette h3:first-child{margin-top:0}
+.chip{display:flex;align-items:center;gap:8px;padding:6px 9px;border:1px solid var(--line);border-radius:8px;
+  margin-bottom:5px;cursor:grab;background:var(--bg);user-select:none}
+.chip:hover{border-color:var(--mute)}
+.chip .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dot{width:8px;height:8px;border-radius:50%;flex:none}
+.k-agent .dot,.k-agent.bar{background:var(--agent)} .k-skill .dot{background:var(--skill)}
+.k-external .dot{background:var(--ext)} .k-claude .dot{background:var(--claude)} .k-mcp .dot{background:var(--mcp)} .k-cli .dot{background:var(--ext)}
+.k-source .dot,.k-hook .dot{background:var(--warn)} .k-flow .dot{background:var(--claude)}
+
+/* flow canvas */
+.flowwrap{flex:1;min-width:0;display:flex;flex-direction:column}
+.flowbar{display:flex;align-items:center;gap:8px;padding:10px 16px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.flowbar input.title{width:220px;font-weight:600}
+.flowbar input.desc{flex:1;min-width:180px}
+.canvas{flex:1;overflow:auto;padding:26px 20px;display:flex;align-items:flex-start;
+  background-image:radial-gradient(var(--line) 1px,transparent 1px);background-size:18px 18px}
+.endcap{flex:none;align-self:flex-start;margin-top:8px;font-size:12px;color:var(--mute);border:1px dashed var(--line);
+  border-radius:20px;padding:4px 12px;background:var(--panel)}
+.gap{flex:none;width:46px;align-self:stretch;min-height:120px;display:flex;align-items:flex-start;justify-content:center;padding-top:10px;
+  position:relative;border-radius:8px;transition:width .12s,background .12s}
+.gap::before{content:"";position:absolute;left:4px;right:4px;top:20px;height:2px;background:var(--mute);opacity:.5}
+.gap::after{content:"";position:absolute;right:4px;top:21px;width:8px;height:8px;border-top:2px solid var(--mute);
+  border-right:2px solid var(--mute);transform:translateY(-50%) rotate(45deg);opacity:.5;margin-top:0}
+.gap.over{width:120px;background:var(--accent-soft);outline:2px dashed var(--accent)}
+.gap.over::before,.gap.over::after{display:none}
+.gap.over span{display:block}
+.gap span{display:none;font-size:12px;color:var(--accent);z-index:1}
+.stage{flex:none;width:270px;background:var(--panel);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow)}
+.stage.over{outline:2px dashed var(--accent);outline-offset:2px}
+.stage.dragging,.step.dragging{opacity:.4}
+.stage>.hd{display:flex;align-items:center;gap:6px;padding:8px 10px;border-bottom:1px solid var(--line);cursor:grab;user-select:none}
+.stage>.hd b{font-size:13px}
+.stage>.hd .par{font-size:11px;color:var(--warn);border:1px solid currentColor;border-radius:10px;padding:0 6px}
+.stage>.bd{padding:8px;display:flex;flex-direction:column;gap:8px;min-height:60px}
+.step{border:1px solid var(--line);border-left-width:4px;border-radius:8px;background:var(--bg);padding:8px}
+.step.k-agent{border-left-color:var(--agent)} .step.k-skill{border-left-color:var(--skill)}
+.step.k-external{border-left-color:var(--ext)} .step.k-claude{border-left-color:var(--claude)}
+.step .top{display:flex;align-items:center;gap:6px;cursor:grab;user-select:none}
+.step .top .nm{font-weight:600;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.step .kind{font-size:11px;color:var(--mute)}
+.step .x{border:0;background:transparent;cursor:pointer;color:var(--mute);padding:0 4px;font-size:15px}
+.step .x:hover{color:var(--accent)}
+.step .row{display:flex;align-items:center;gap:6px;margin-top:6px}
+.step .row label{font-size:11px;color:var(--mute);width:34px;flex:none}
+.step .row .field{flex:1;min-width:0;padding:3px 6px;font-size:13px}
+.step textarea{width:100%;margin-top:6px;min-height:52px;resize:vertical;font-size:13px}
+.empty{margin:auto;text-align:center;color:var(--mute);max-width:360px}
+.empty.drop{border:2px dashed var(--line);border-radius:14px;padding:40px 30px}
+.empty.drop.over{border-color:var(--accent);background:var(--accent-soft)}
+
+/* settings boards */
+.boards{flex:1;overflow:auto;padding:18px;display:grid;grid-template-columns:repeat(3,minmax(300px,1fr));gap:16px;align-items:start}
+.board{background:var(--panel);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow)}
+.board>h2{font-size:14px;margin:0;padding:10px 14px;border-bottom:1px solid var(--line);display:flex;align-items:baseline;gap:8px}
+.board>h2 small{font-weight:400;color:var(--mute);font-size:12px}
+.lanes{padding:10px;display:flex;flex-direction:column;gap:10px}
+.lane{border:1px dashed var(--line);border-radius:10px;padding:8px;min-height:54px}
+.lane.over{border-color:var(--accent);background:var(--accent-soft)}
+.lane>.lh{font-size:11px;letter-spacing:.06em;color:var(--mute);margin-bottom:6px;display:flex;gap:6px;align-items:center}
+.lane.off .card{opacity:.6}
+.card{display:flex;align-items:flex-start;gap:8px;padding:7px 9px;border:1px solid var(--line);border-radius:8px;
+  background:var(--bg);margin-bottom:5px;cursor:grab;user-select:none}
+.card:last-child{margin-bottom:0}
+.card.ro{cursor:default;opacity:.7}
+.card .tx{min-width:0;flex:1}
+.card .nm{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.card .ds{font-size:12px;color:var(--mute);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.card .dot{margin-top:6px}
+.tag{font-size:11px;border:1px solid var(--line);border-radius:10px;padding:0 6px;color:var(--mute);white-space:nowrap}
+.tag.use{color:var(--ok);border-color:var(--ok)}
+.tag.hot{background:var(--accent);border-color:var(--accent);color:#fff}
+
+/* 분석 */
+.anawrap{flex:1;min-width:0;display:flex;flex-direction:column}
+.anabar{display:flex;align-items:center;gap:14px;padding:10px 16px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.anabar label{display:flex;align-items:center;gap:5px;color:var(--mute);font-size:13px;cursor:pointer}
+.map{flex:1;overflow:auto;padding:18px}
+.mapin{position:relative;display:flex;gap:46px;width:max-content;min-width:100%;align-items:flex-start}
+.mapin svg{position:absolute;left:0;top:0;pointer-events:none;overflow:visible}
+.mapin path{fill:none;stroke:var(--mute);stroke-width:1.2;opacity:.35}
+.mapin path.sub{stroke-dasharray:4 4}
+.mapin path.hit{stroke:var(--accent);stroke-width:2;opacity:1}
+.mapin.picked path:not(.hit){opacity:.07}
+.col{width:200px;flex:none;position:relative;z-index:1}
+.col>h3{font-size:11px;letter-spacing:.08em;color:var(--mute);margin:0 0 8px;font-weight:600}
+.nd{display:flex;align-items:center;gap:7px;padding:6px 9px;border:1px solid var(--line);border-radius:8px;background:var(--panel);
+  margin-bottom:6px;cursor:pointer;width:100%;text-align:left}
+.nd:hover{border-color:var(--mute)}
+.nd .nm{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.nd .tag.warn{color:var(--warn);border-color:currentColor}
+.nd.sel{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-soft);font-weight:600}
+.nd.hit{border-color:var(--accent)}
+.mapin.picked .nd:not(.sel):not(.hit){opacity:.3}
+.detail{width:360px;flex:none;border-left:1px solid var(--line);background:var(--panel);overflow:auto;padding:16px}
+.detail h2{font-size:16px;margin:0 0 6px;word-break:break-all}
+.detail h4{font-size:11px;letter-spacing:.08em;color:var(--mute);margin:18px 0 6px;font-weight:600}
+.detail .tags{display:flex;gap:5px;flex-wrap:wrap;margin-bottom:8px}
+.detail p{margin:0 0 6px;color:var(--mute);font-size:13px}
+.prov{font-size:13px;display:flex;flex-direction:column;gap:4px}
+.prov a{color:var(--accent);word-break:break-all}
+.prov .ev{display:flex;gap:8px;font-size:12px;color:var(--mute)}
+.prov .ev span:first-child{flex:none;width:44%}
+.prov .ev span:last-child{word-break:break-all}
+.stg{display:flex;gap:9px;padding:7px 0;border-top:1px solid var(--line)}
+.stg:first-of-type{border-top:0}
+.stg .no{flex:none;width:22px;height:22px;border-radius:50%;background:var(--accent-soft);color:var(--accent);
+  font-size:12px;font-weight:600;display:flex;align-items:center;justify-content:center}
+.stg .no.pt{background:transparent;color:var(--mute)}
+.stg .tt{font-size:13px}
+.chips{display:flex;gap:5px;flex-wrap:wrap;margin-top:4px}
+.rchip{display:inline-flex;align-items:center;gap:5px;border:1px solid var(--line);border-radius:12px;background:var(--bg);
+  padding:1px 9px;font-size:12px;cursor:pointer}
+.rchip:hover{border-color:var(--accent)}
+.rchip.sub{border-style:dashed}
+.rchip .dot{width:6px;height:6px}
+
+#toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:var(--ink);color:var(--bg);
+  padding:8px 16px;border-radius:9px;opacity:0;pointer-events:none;transition:opacity .2s;max-width:80vw;z-index:9}
+#toast.on{opacity:1} #toast.err{background:var(--accent);color:#fff}
+@media (max-width:1100px){.boards{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Claude 보드</h1>
+  <div class="tabs">
+    <button data-view="flow" class="on">플로우</button>
+    <button data-view="conf">스킬 · 에이전트 · MCP</button>
+    <button data-view="ana">분석</button>
+  </div>
+  <span class="grow"></span>
+  <span class="note" id="hint"></span>
+  <button class="btn" id="reload">새로 읽기</button>
+</header>
+<main>
+  <section class="view on" id="v-flow">
+    <aside class="palette" id="palette"></aside>
+    <div class="flowwrap">
+      <div class="flowbar">
+        <select class="field" id="flowSel"></select>
+        <button class="btn" id="flowNew">새 플로우</button>
+        <button class="btn" id="flowImport" title="다른 사람이 준 flow.json을 새 플로우로 불러옵니다">가져오기</button>
+        <input type="file" id="flowFile" accept=".json,application/json" hidden>
+        <input class="field title" id="flowTitle" placeholder="플로우 이름">
+        <input class="field desc" id="flowDesc" placeholder="언제 쓰는 플로우인지 한 줄 설명">
+        <button class="btn" id="flowExport" title="단계 순서·동시 실행·모델이 코드로 지켜지는 Workflow 스크립트를 ~/.claude/workflows 에 만듭니다. 이후 플로우를 저장하면 함께 갱신됩니다">Workflow로 내보내기</button>
+        <button class="btn danger" id="flowDel">삭제</button>
+        <button class="btn primary" id="flowSave" disabled>저장</button>
+      </div>
+      <div class="canvas" id="canvas"></div>
+    </div>
+  </section>
+  <section class="view" id="v-conf">
+    <div class="boards" id="boards"></div>
+  </section>
+  <section class="view" id="v-ana">
+    <div class="anawrap">
+      <div class="anabar">
+        <input class="field" id="anaQ" placeholder="이름으로 찾기" style="width:200px">
+        <label><input type="checkbox" id="anaExt" checked> 동기화·플러그인 스킬 포함</label>
+        <label title="연결만 돼 있고 최근 30일 동안 쓴 적 없는 claude.ai 커넥터와 플러그인 MCP도 지도에 올립니다"><input type="checkbox" id="anaIdle"> 안 쓴 커넥터·플러그인 MCP 포함</label>
+        <label><input type="checkbox" id="anaLinked"> 연결된 항목만</label>
+        <label title="최근 30일 대화 기록에서 실제로 부른 횟수 순으로 늘어놓습니다"><input type="checkbox" id="anaHot"> 많이 쓰는 순</label>
+        <span class="grow"></span>
+        <span class="note">파일에 글자로 적힌 참조만 보여 주는 정적 분석입니다. 실선은 본문, 점선은 부속 파일.</span>
+        <button class="btn" id="anaFresh">다시 분석</button>
+      </div>
+      <div class="map" id="map"><div class="empty">분석 탭을 열면 설정 파일을 읽어 옵니다.</div></div>
+    </div>
+    <aside class="detail" id="detail"></aside>
+  </section>
+</main>
+<div id="toast"></div>
+
+<script>
+const TOKEN = "__TOKEN__";
+const CLAUDE_MODELS = ["fable","opus","sonnet","haiku"];
+const KIND_LABEL = {agent:"에이전트", skill:"스킬", external:"다른 AI", claude:"Claude"};
+let S = null;            // 서버 상태
+let flow = null;         // 편집 중인 플로우
+let dirty = false;
+let rev = 0;             // 편집할 때마다 올라간다. 저장 중에 한 편집을 구분하는 데 쓴다
+let saving = false;
+let drag = null;         // 현재 끌고 있는 것
+
+const $ = (s, r=document) => r.querySelector(s);
+const el = (tag, attrs={}, ...kids) => {
+  const n = document.createElement(tag);
+  for (const [k,v] of Object.entries(attrs)) {
+    if (k === "class") n.className = v;
+    else if (k.startsWith("on")) n.addEventListener(k.slice(2), v);
+    else if (v === true) n.setAttribute(k, "");
+    else if (v !== false && v != null) n.setAttribute(k, v);
+  }
+  for (const k of kids.flat(Infinity)) if (k != null && k !== false) n.append(k.nodeType ? k : document.createTextNode(k));
+  return n;
+};
+const fill = (node, ...kids) => node.replaceChildren(...kids.flat(Infinity).filter(k => k != null && k !== false));
+const uid = () => Math.random().toString(36).slice(2, 9);
+
+function toast(msg, err=false){
+  const t = $("#toast"); t.textContent = msg; t.className = "on" + (err ? " err" : "");
+  clearTimeout(toast.t); toast.t = setTimeout(() => t.className = "", err ? 5000 : 2200);
+}
+async function api(path, body){
+  const r = await fetch(path, body === undefined ? {headers:{"X-Board-Token":TOKEN}} :
+    {method:"POST", headers:{"Content-Type":"application/json","X-Board-Token":TOKEN}, body:JSON.stringify(body)});
+  const j = await r.json().catch(() => ({error:"응답을 읽지 못했습니다"}));
+  if (!r.ok || j.error) throw new Error(j.error || r.statusText);
+  return j;
+}
+async function act(path, body, okMsg){
+  try { S = await api(path, body); if (okMsg) toast(okMsg); return true; }
+  catch(e){ toast(e.message, true); return false; }
+  finally { renderConf(); renderPalette(); }
+}
+
+/* ---------- 끌어다 놓기 공통 ---------- */
+function draggable(node, payload){
+  node.draggable = true;
+  node.addEventListener("dragstart", e => {
+    e.stopPropagation(); drag = payload; e.dataTransfer.effectAllowed = "move";
+    e.dataTransfer.setData("text/plain", "x"); setTimeout(() => node.classList.add("dragging"));
+  });
+  node.addEventListener("dragend", () => { drag = null; node.classList.remove("dragging");
+    document.querySelectorAll(".over").forEach(n => n.classList.remove("over")); });
+}
+function droppable(node, accepts, onDrop){
+  node.addEventListener("dragover", e => { if (drag && accepts(drag)) { e.preventDefault(); e.stopPropagation(); node.classList.add("over"); } });
+  node.addEventListener("dragleave", e => { if (!node.contains(e.relatedTarget)) node.classList.remove("over"); });
+  node.addEventListener("drop", e => { if (!drag || !accepts(drag)) return; e.preventDefault(); e.stopPropagation();
+    node.classList.remove("over"); const d = drag; drag = null; onDrop(d); });
+}
+
+/* ---------- 플로우 ---------- */
+function setDirty(v=true){ dirty = v; if (v) rev++; $("#flowSave").disabled = !v || saving; }
+function newFlow(){ return {id:null, title:"", description:"", stages:[]}; }
+function pickFlow(id){
+  const f = S.flows.find(f => f.id === id);
+  flow = f ? JSON.parse(JSON.stringify(f)) : newFlow();
+  setDirty(false); renderFlowBar(); renderCanvas();
+}
+function renderFlowBar(){
+  const sel = $("#flowSel"); sel.replaceChildren(
+    ...S.flows.map(f => el("option", {value:f.id, selected:flow.id===f.id}, f.title || f.id)),
+    ...(flow.id ? [] : [el("option", {value:"", selected:true}, "(저장 전)")]));
+  $("#flowTitle").value = flow.title; $("#flowDesc").value = flow.description;
+  $("#flowDel").style.display = flow.id ? "" : "none";
+  $("#hint").textContent = flow.id ? `Claude Code에서 /${flow.skill || "flow-" + flow.id} 로 실행` : "";
+}
+function renderPalette(){
+  const p = $("#palette"); if (!S) return;
+  const chip = (kind, ref, label, title) => {
+    const c = el("div", {class:"chip k-"+kind, title:title||label}, el("span",{class:"dot"}), el("span",{class:"nm"},label));
+    draggable(c, {type:"new", step:{kind, ref}}); return c;
+  };
+  p.replaceChildren(
+    el("div",{class:"note"},"끌어다 캔버스에 놓으면 단계가 됩니다."),
+    el("h3",{},"에이전트"), ...S.agents.map(a => chip("agent", a.name, a.name, a.desc)),
+    el("h3",{},"스킬"), ...S.skills.filter(s => !s.flow && s.enabled && !s.manual).map(s => chip("skill", s.name, s.name, s.desc)),   // 꺼진 스킬과 사용자 전용 스킬은 Claude가 호출할 수 없어 뺀다
+    el("h3",{},"다른 AI (구독 CLI)"),
+    ...S.external.map(x => chip("external", x.id, x.label + (x.available ? "" : " · 미설치"), x.cmd)),
+    el("h3",{},"Claude"), chip("claude", "claude", "Claude 직접 지시", "에이전트 없이 지시문만으로 한 단계를 실행"));
+}
+function makeStep(t){ return {id:uid(), kind:t.kind, ref:t.ref, model:"", prompt:""}; }
+function takeStep(id){
+  for (const st of flow.stages){ const i = st.findIndex(s => s.id === id); if (i >= 0) return st.splice(i,1)[0]; }
+}
+function tidy(){ flow.stages = flow.stages.filter(st => st.length); setDirty(); renderCanvas(); }
+const isStep = d => d.type === "new" || d.type === "step";
+const stepFrom = d => d.type === "new" ? makeStep(d.step) : takeStep(d.id);
+
+function renderCanvas(){
+  const c = $("#canvas"); c.replaceChildren();
+  if (!flow.stages.length){
+    const e = el("div",{class:"empty drop"}, el("b",{},"빈 플로우"), el("div",{},"왼쪽에서 에이전트·스킬·다른 AI를 끌어다 놓으세요."));
+    droppable(e, isStep, d => { flow.stages.push([stepFrom(d)]); tidy(); });
+    c.append(e); return;
+  }
+  const gap = idx => {
+    const g = el("div",{class:"gap"}, el("span",{},"여기에 새 단계"));
+    droppable(g, d => isStep(d) || d.type === "stage", d => {
+      if (d.type === "stage"){
+        const [st] = flow.stages.splice(d.index,1);
+        flow.stages.splice(d.index < idx ? idx-1 : idx, 0, st);
+      } else {
+        const marker = flow.stages[idx];           // 떼어내기 전 위치 기준을 잡아 둔다
+        const s = stepFrom(d);
+        const at = marker ? flow.stages.indexOf(marker) : flow.stages.length;
+        flow.stages.splice(at, 0, [s]);
+      }
+      tidy();
+    });
+    return g;
+  };
+  c.append(el("div",{class:"endcap"},"시작"));
+  flow.stages.forEach((st, i) => {
+    c.append(gap(i));
+    const bd = el("div",{class:"bd"}, st.map(stepCard));
+    const hd = el("div",{class:"hd", title:"끌어서 단계 순서를 바꿉니다"}, el("b",{},`${i+1}단계`),
+      st.length > 1 ? el("span",{class:"par"},`동시에 ${st.length}개`) : null);
+    const box = el("div",{class:"stage"}, hd, bd);
+    draggable(hd, {type:"stage", index:i});
+    hd.addEventListener("dragstart", () => setTimeout(() => box.classList.add("dragging")));
+    hd.addEventListener("dragend", () => box.classList.remove("dragging"));
+    droppable(box, isStep, d => { const s = stepFrom(d); st.push(s); tidy(); });
+    c.append(box);
+  });
+  c.append(gap(flow.stages.length), el("div",{class:"endcap"},"끝"));
+}
+function stepCard(s){
+  const missing = (s.kind === "agent" && !S.agents.some(a => a.name === s.ref)) ||
+                  (s.kind === "skill" && !S.skills.some(k => k.name === s.ref));
+  const off = s.kind === "skill" && S.skills.some(k => k.name === s.ref && !k.enabled);
+  const ext = s.kind === "external" ? S.external.find(x => x.id === s.ref) : null;
+  const name = s.kind === "claude" ? "Claude 직접 지시" : ext ? ext.label : s.ref;
+  const top = el("div",{class:"top"}, el("span",{class:"nm", title:name}, name),
+    el("span",{class:"kind"}, KIND_LABEL[s.kind] + (missing ? " · 없음" : off ? " · 꺼짐" : "")),
+    el("button",{class:"x", title:"단계 삭제", onclick:() => { takeStep(s.id); tidy(); }},"×"));
+  const card = el("div",{class:"step k-"+s.kind}, top);
+  draggable(top, {type:"step", id:s.id});
+  top.addEventListener("dragstart", () => setTimeout(() => card.classList.add("dragging")));
+  if (s.kind !== "skill"){
+    let input;
+    if (s.kind === "external"){
+      input = el("input",{class:"field", value:s.model, placeholder:"비우면 CLI 기본 모델"});
+    } else {
+      const base = s.kind === "agent" ? (S.agents.find(a => a.name === s.ref)||{}).model : "";
+      input = el("select",{class:"field"},
+        el("option",{value:""}, s.kind === "agent" ? `에이전트 설정대로${base ? " ("+base+")" : ""}` : "세션 모델 그대로"),
+        CLAUDE_MODELS.map(m => el("option",{value:m, selected:s.model===m}, m)));
+    }
+    input.addEventListener("input", () => { s.model = input.value.trim(); setDirty(); });
+    card.append(el("div",{class:"row"}, el("label",{},"모델"), input));
+  }
+  const ta = el("textarea",{class:"field", placeholder: s.kind === "skill" ? "스킬에 넘길 추가 지시 (선택)" : "이 단계에서 할 일"});
+  ta.value = s.prompt; ta.addEventListener("input", () => { s.prompt = ta.value; setDirty(); });
+  card.append(ta);
+  return card;
+}
+$("#flowTitle").addEventListener("input", e => { flow.title = e.target.value; setDirty(); });
+$("#flowDesc").addEventListener("input", e => { flow.description = e.target.value; setDirty(); });
+$("#flowSel").addEventListener("change", e => {
+  if (saving) { renderFlowBar(); return; }             // 저장 응답이 다른 플로우에 반영되지 않게 한다
+  if (dirty && !confirm("저장하지 않은 변경이 있습니다. 버리고 이동할까요?")) { renderFlowBar(); return; }
+  pickFlow(e.target.value);
+});
+$("#flowImport").addEventListener("click", () => {
+  if (saving) return;
+  if (dirty && !confirm("저장하지 않은 변경이 있습니다. 버리고 가져올까요?")) return;
+  $("#flowFile").value = ""; $("#flowFile").click();
+});
+$("#flowFile").addEventListener("change", async e => {
+  const file = e.target.files[0]; if (!file) return;
+  try {
+    const j = JSON.parse(await file.text());
+    if (!j || !Array.isArray(j.stages)) throw new Error("플로우 파일이 아닙니다");
+    // 받은 파일의 id는 쓰지 않는다. 저장할 때 이 PC에서 새 id를 받는다
+    flow = {id:null, title:String(j.title || ""), description:String(j.description || ""),
+      stages:j.stages.filter(Array.isArray).map(st => st.filter(x => x && typeof x === "object").map(x =>
+        ({id:uid(), kind:String(x.kind || ""), ref:String(x.ref || ""), model:String(x.model || ""), prompt:String(x.prompt || "")})))};
+    setDirty(); renderFlowBar(); renderCanvas();
+    toast("불러왔습니다. 단계별 지시문을 읽어 본 뒤 저장하세요");
+  } catch(err){ toast("가져오지 못했습니다: " + err.message, true); }
+});
+$("#flowNew").addEventListener("click", () => {
+  if (saving) return;
+  if (dirty && !confirm("저장하지 않은 변경이 있습니다. 버리고 새로 만들까요?")) return;
+  flow = newFlow(); setDirty(false); renderFlowBar(); renderCanvas(); $("#flowTitle").focus();
+});
+$("#flowSave").addEventListener("click", async () => {
+  if (saving) return;
+  if (!flow.title.trim()) { toast("플로우 이름을 입력하세요", true); return; }
+  saving = true; $("#flowSave").disabled = true; const at = rev;
+  try {
+    const r = await api("/api/flow", flow); S = r.state; toast(`저장했습니다 · /${r.skill}`);
+    if (rev === at) pickFlow(r.id);
+    else { flow.id = r.id; flow.skill = r.skill; renderFlowBar(); }     // 저장 중에 고친 내용은 그대로 두고 저장 전 상태로 남긴다
+    renderPalette(); renderConf();
+  } catch(e){ toast(e.message, true); }
+  finally { saving = false; $("#flowSave").disabled = !dirty; }
+});
+$("#flowExport").addEventListener("click", async () => {
+  if (!flow.id || dirty) { toast("먼저 플로우를 저장하세요", true); return; }
+  try {
+    const r = await api("/api/flow/export", {id: flow.id}); S = r.state;
+    toast(`Workflow로 내보냈습니다 · /${r.name} "요청"`);
+  } catch(e){ toast(e.message, true); }
+});
+$("#flowDel").addEventListener("click", async () => {
+  if (saving || !flow.id || !confirm(`'${flow.title}' 플로우와 생성된 스킬을 삭제할까요? (백업은 남습니다)`)) return;
+  try { S = await api("/api/flow/delete", {id:flow.id}); toast("삭제했습니다");
+    pickFlow(S.flows[0] ? S.flows[0].id : null); renderPalette(); renderConf(); }
+  catch(e){ toast(e.message, true); }
+});
+
+/* ---------- 스킬 · 에이전트 · MCP ---------- */
+function lane(title, cls, accepts, onDrop, cards, note){
+  const l = el("div",{class:"lane "+cls}, el("div",{class:"lh"}, title, note ? el("span",{},"· "+note) : null), cards);
+  droppable(l, accepts, onDrop); return l;
+}
+/* 최근 사용 횟수 배지. 같은 종류에서 가장 많이 쓰는 것은 색을 채운다 */
+const useTag = x => x.uses ? el("span",{class:"tag use" + (x.hot ? " hot" : ""),
+  title:`최근 ${(A && A.usageDays) || S.usageDays}일 동안 ${x.uses}회 호출 · 마지막 ${x.last}` + (x.hot ? " · 같은 종류에서 가장 많이 쓰는 편" : "")}, x.uses + "회") : null;
+function card(kind, name, desc, tags, payload, ro){
+  const c = el("div",{class:"card k-"+kind+(ro?" ro":""), title:ro||desc||name}, el("span",{class:"dot"}),
+    el("div",{class:"tx"}, el("div",{class:"nm"},name), desc ? el("div",{class:"ds"},desc) : null),
+    (tags||[]).filter(Boolean).map(t => t instanceof Node ? t : el("span",{class:"tag"},t)));
+  if (!ro) draggable(c, payload); return c;
+}
+function renderConf(){
+  if (!S) return;
+  const b = $("#boards");
+  // 스킬
+  const sk = on => S.skills.filter(s => s.enabled === on).map(s =>
+    card("skill", s.name, s.desc, [useTag(s), s.flow ? "플로우" : null, s.readonly ? "읽기 전용" : null], {type:"skill", name:s.name, enabled:s.enabled}, s.readonly));
+  const skillBoard = el("div",{class:"board"}, el("h2",{},"스킬", el("small",{},"끌어서 켜고 끕니다")),
+    el("div",{class:"lanes"},
+      lane("켜짐","on", d => d.type==="skill" && !d.enabled, d => act("/api/skill",{name:d.name,enabled:true},`${d.name} 켬`), sk(true)),
+      lane("꺼짐","off", d => d.type==="skill" && d.enabled, d => act("/api/skill",{name:d.name,enabled:false},`${d.name} 끔`), sk(false), S.notes.skill)));
+  // 에이전트: 모델 레인
+  const known = [...CLAUDE_MODELS, "inherit"];
+  const groups = {}; for (const m of known) groups[m] = [];
+  for (const a of S.agents){ const m = a.model || "inherit"; (groups[m] = groups[m] || []).push(a); }
+  const agentBoard = el("div",{class:"board"}, el("h2",{},"에이전트", el("small",{},"모델 칸으로 끌어 모델을 바꿉니다")),
+    el("div",{class:"lanes"}, Object.entries(groups).map(([m, list]) =>
+      lane(m === "inherit" ? "inherit (세션 모델 따름)" : m, "", d => d.type==="agent" && d.model !== m,
+        d => act("/api/agent",{name:d.name,model:m},`${d.name} → ${m}`),
+        list.map(a => card("agent", a.name, a.desc, [useTag(a), a.tools ? a.tools.split(",").length+"개 도구" : "모든 도구"], {type:"agent", name:a.name, model:a.model||"inherit"}))))));
+  // MCP
+  const mc = on => S.mcp.filter(m => m.enabled === on).map(m =>
+    card("mcp", m.name, m.target, [useTag(m), m.type, m.envKeys.length ? "env "+m.envKeys.length : null], {type:"mcp", name:m.name, enabled:m.enabled, remote:m.remote}));
+  const mcpBoard = el("div",{class:"board"}, el("h2",{},"MCP 서버", el("small",{},"사용자 범위 · 끌어서 켜고 끕니다")),
+    el("div",{class:"lanes"},
+      lane("켜짐","on", d => d.type==="mcp" && !d.enabled, d => act("/api/mcp",{name:d.name,enabled:true},`${d.name} 켬`), mc(true)),
+      lane("꺼짐","off", d => d.type==="mcp" && d.enabled, d => {
+        if (d.remote && !confirm(`'${d.name}'은 원격 서버입니다. 끄면 저장된 로그인(OAuth) 정보가 지워져, 다시 켠 뒤 로그인을 새로 해야 할 수 있습니다. 끌까요?`)) return;
+        act("/api/mcp",{name:d.name,enabled:false},`${d.name} 끔`); }, mc(false), S.notes.mcp)));
+  // 사용자 범위 밖의 MCP: 보기 전용
+  const groups2 = {}; for (const m of S.mcpOther || []) (groups2[m.group] = groups2[m.group] || []).push(m);
+  const otherBoard = el("div",{class:"board"}, el("h2",{},"다른 곳에서 관리되는 MCP", el("small",{},"보기 전용 · 여기서는 켜고 끌 수 없습니다")),
+    el("div",{class:"lanes"}, ["connector","plugin","project","app","gone"].filter(g => groups2[g]).map(g =>
+      el("div",{class:"lane"}, el("div",{class:"lh"}, `${MCP_GROUP_KO[g]} · ${groups2[g].length}`),
+        groups2[g].sort((x, y) => y.uses - x.uses || x.name.localeCompare(y.name)).map(m =>
+          card("mcp", m.label || m.name, m.where, [useTag(m), m.origin !== MCP_GROUP_KO[g] ? m.origin.replace(MCP_GROUP_KO[g] + " · ", "") : null, m.sure ? null : "추정"], null, m.where))))));
+  b.replaceChildren(skillBoard, agentBoard, mcpBoard, otherBoard);
+}
+
+/* ---------- 분석 ---------- */
+let A = null, sel = null;
+const COLS = [["규칙 · 훅",["source","hook"]], ["스킬 · 플로우",["skill"]], ["에이전트",["agent"]], ["MCP 서버",["mcp"]], ["CLI · 다른 AI",["cli"]]];
+const KIND_KO = {source:"규칙", hook:"훅", skill:"스킬", agent:"에이전트", mcp:"MCP 서버", cli:"CLI"};
+const MODE_KO = {steps:"문서에 적힌 단계 순서", list:"번호 목록 (순서가 아니라 항목 나열일 수 있음)", sections:"문서 구성 (순서 없음)",
+  flow:"보드 플로우 단계", hooks:"이 시점에 실행되는 명령"};
+const WARN_ORIGIN = ["등록 목록에 없음","찾지 못함","미설치","꺼짐(보관)","지금은 등록돼 있지 않음"];
+const MCP_GROUP_KO = {connector:"claude.ai 커넥터", plugin:"플러그인", project:"프로젝트 범위", app:"Claude 앱 제공", gone:"지금은 등록돼 있지 않음", unknown:"알 수 없음"};
+let anaTimer = null;
+async function loadAnalysis(fresh, quiet){
+  clearTimeout(anaTimer);
+  if (!quiet) $("#map").replaceChildren(el("div",{class:"empty"},"설정 파일을 읽는 중입니다. 처음에는 몇 초 걸립니다."));
+  try { A = await api("/api/analysis" + (fresh ? "?fresh=1" : "")); }
+  catch(e){ if (!quiet) $("#map").replaceChildren(el("div",{class:"empty"}, e.message)); return; }
+  A.by = Object.fromEntries(A.nodes.map(n => [n.id, n]));
+  A.out = {}; A.inc = {};
+  for (const e of A.edges){ (A.out[e.from] = A.out[e.from] || []).push(e); (A.inc[e.to] = A.inc[e.to] || []).push(e); }
+  if (sel && !A.by[sel]) sel = null;
+  renderMap();
+  // 영어 문구를 뒤에서 한글로 옮기는 중이면 끝날 때까지 조용히 다시 읽는다
+  $("#anaFresh").textContent = A.translating ? `다시 분석 · 한글로 옮기는 중 ${A.translating}` : A.scanning ? `다시 분석 · ${A.scanning}` : "다시 분석";
+  if (A.translating || A.scanning) anaTimer = setTimeout(() => loadAnalysis(false, true), 5000);
+}
+function anaVisible(){
+  const q = $("#anaQ").value.trim().toLowerCase(), ext = $("#anaExt").checked, linked = $("#anaLinked").checked;
+  const idle = $("#anaIdle").checked;
+  const hide = new Set(A.nodes.filter(n => !ext && n.kind === "skill" && ["동기화","플러그인"].includes(n.origin) ||
+    !idle && n.kind === "mcp" && ["connector","plugin"].includes(n.group) && !n.uses && !(A.inc[n.id]||[]).length).map(n => n.id));
+  const has = id => (A.out[id]||[]).some(e => !hide.has(e.to)) || (A.inc[id]||[]).some(e => !hide.has(e.from));
+  return A.nodes.filter(n => !hide.has(n.id) && (!linked || has(n.id)) && (!q || n.name.toLowerCase().includes(q) || n.id === sel));
+}
+function pick(id){ sel = sel === id ? null : id; renderMap(); }
+function renderMap(){
+  if (!A) return;
+  const vis = anaVisible(), ids = new Set(vis.map(n => n.id));
+  const byUse = $("#anaHot").checked;
+  const near = new Set(); if (sel) { (A.out[sel]||[]).forEach(e => near.add(e.to)); (A.inc[sel]||[]).forEach(e => near.add(e.from)); }
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  const inner = el("div",{class:"mapin" + (sel ? " picked" : "")}, svg, COLS.map(([title, kinds], ci) =>
+    el("div",{class:"col"}, el("h3",{}, `${title} · ${vis.filter(n => kinds.includes(n.kind)).length}`),
+      vis.filter(n => kinds.includes(n.kind)).sort((x, y) => kinds.indexOf(x.kind) - kinds.indexOf(y.kind) || (byUse ? y.uses - x.uses : 0)).map(n => {
+        const unused = ["agent","mcp"].includes(n.kind) && !(A.inc[n.id]||[]).length;
+        const b = el("button",{class:`nd k-${n.origin === "보드 플로우" ? "flow" : n.kind}` + (n.id === sel ? " sel" : near.has(n.id) ? " hit" : ""),
+            title:n.desc || n.name, "data-id":n.id, "data-col":ci, onclick:() => pick(n.id)},
+          el("span",{class:"dot"}), el("span",{class:"nm"}, n.label || n.name), useTag(n),
+          n.kind === "mcp" && n.group && !WARN_ORIGIN.includes(n.origin) ? el("span",{class:"tag", title:n.where}, n.origin) :
+          WARN_ORIGIN.includes(n.origin) ? el("span",{class:"tag warn"}, n.origin) : unused ? el("span",{class:"tag", title:"분석한 문서 안에서 이 이름을 부르는 곳을 찾지 못했습니다. 쓰이지 않는다는 뜻은 아닙니다."},"명시적 참조 없음") :
+          ["동기화","플러그인","보드 플로우","기본 제공"].includes(n.origin) ? el("span",{class:"tag"}, n.origin) : null);
+        return b; }))));
+  $("#map").replaceChildren(inner);
+  // 선 그리기
+  const box = inner.getBoundingClientRect(), pos = {};
+  inner.querySelectorAll(".nd").forEach(b => { const r = b.getBoundingClientRect();
+    pos[b.dataset.id] = {l:r.left-box.left, r:r.right-box.left, y:r.top-box.top+r.height/2, c:+b.dataset.col}; });
+  svg.setAttribute("width", inner.scrollWidth); svg.setAttribute("height", inner.scrollHeight);
+  for (const e of A.edges){
+    const a = pos[e.from], b = pos[e.to]; if (!a || !b) continue;
+    let d;
+    if (b.c > a.c) { const k = (b.l - a.r) / 2; d = `M${a.r},${a.y} C${a.r+k},${a.y} ${b.l-k},${b.y} ${b.l},${b.y}`; }
+    else if (b.c < a.c) { const k = (a.l - b.r) / 2; d = `M${a.l},${a.y} C${a.l-k},${a.y} ${b.r+k},${b.y} ${b.r},${b.y}`; }
+    else { const k = 26 + Math.min(30, Math.abs(a.y - b.y) / 6); d = `M${a.r},${a.y} C${a.r+k},${a.y} ${b.r+k},${b.y} ${b.r},${b.y}`; }
+    const p = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    p.setAttribute("d", d); p.setAttribute("class", (e.where === "부속 파일" ? "sub " : "") + (sel && (e.from === sel || e.to === sel) ? "hit" : ""));
+    svg.append(p);
+  }
+  renderDetail(ids);
+}
+function refChip(id, sub){
+  const n = A.by[id]; if (!n) return null;
+  return el("button",{class:`rchip k-${n.kind}` + (sub ? " sub" : ""), title:KIND_KO[n.kind] + (sub ? " · 부속 파일에서 발견" : ""), onclick:() => { sel = null; pick(id); }},
+    el("span",{class:"dot"}), n.name);
+}
+function renderDetail(){
+  const d = $("#detail");
+  if (!sel){
+    const count = k => A.nodes.filter(n => n.kind === k).length;
+    const unused = A.nodes.filter(n => ["agent","mcp"].includes(n.kind) && !(A.inc[n.id]||[]).length && !WARN_ORIGIN.includes(n.origin) && n.origin !== "기본 제공");
+    const odd = A.nodes.filter(n => WARN_ORIGIN.includes(n.origin));
+    fill(d, el("h2",{},"전체 요약"),
+      el("p",{}, `스킬 ${count("skill")} · 에이전트 ${count("agent")} · MCP 서버 ${count("mcp")} · CLI ${count("cli")} · 훅 ${count("hook")} · 참조 ${A.edges.length}개`),
+      el("p",{},"항목을 누르면 그 항목의 단계와, 무엇을 쓰고 어디서 쓰이는지 보여 줍니다."),
+      el("h4",{},"문서에서 명시적 참조를 찾지 못한 에이전트 · MCP 서버"),
+      unused.length ? el("div",{class:"chips"}, unused.map(n => refChip(n.id))) : el("p",{},"없음"),
+      el("p",{},"문서에 이름이 안 적혀 있을 뿐입니다. 직접 부르거나 Claude가 실행 중에 골라 쓰는 경우도 여기 나오므로, 지울지 판단하는 근거로 쓰지 마세요."),
+      el("h4",{},"확인이 필요한 참조"),
+      odd.length ? el("div",{}, odd.map(n => el("div",{class:"stg"}, el("div",{}, refChip(n.id), el("p",{}, ` ${n.origin}` +
+        (n.origin === "등록 목록에 없음" ? " · 사용자 범위에 없는 서버입니다. claude.ai 커넥터, 플러그인, 프로젝트 범위일 수 있습니다." : "")))))) : el("p",{},"없음"));
+    return;
+  }
+  const n = A.by[sel], out = A.out[sel] || [], inc = A.inc[sel] || [];
+  const numbered = ["list","flow"].includes(n.mode);      // steps는 제목에 번호가 이미 들어 있다
+  fill(d, el("h2",{}, n.name),
+    el("div",{class:"tags"}, [KIND_KO[n.kind], n.origin, n.model ? "모델 " + n.model : null, n.files > 1 ? `파일 ${n.files}개` : null]
+      .filter(Boolean).map(t => el("span",{class:"tag"}, t)), useTag(n)),
+    ["skill","agent","mcp","cli"].includes(n.kind) ? el("p",{}, n.uses ? `최근 ${A.usageDays}일 동안 ${n.uses}회 불렀습니다. 마지막은 ${n.last}.`
+      : `최근 ${A.usageDays}일 대화 기록에 부른 흔적이 없습니다.`) : null,
+    n.desc ? el("p", n.src ? {title:"원문: " + n.src} : {}, n.desc) : null,
+    n.tools ? el("p",{}, "허용 도구: " + n.tools) : null,
+    n.kind === "mcp" && n.where ? el("p",{}, (n.sure ? "✅ " : "⚠️ ") + n.where) : null,
+    n.prov ? [el("h4",{},"만든 사람 · 출처"),
+      el("div",{class:"prov"},
+        el("div",{}, el("b",{},"만든 사람 "), n.prov.by || "남은 단서로는 알 수 없음"),
+        el("div",{}, el("b",{},"출처 "), /^https?:\/\//.test(n.prov.src) ? el("a",{href:n.prov.src, target:"_blank", rel:"noopener noreferrer"}, n.prov.src) : (n.prov.src || "남은 단서로는 알 수 없음")),
+        n.prov.ev.map(([k, v, sure]) => el("div",{class:"ev", title: sure ? "파일이나 기록에서 직접 확인한 값" : "추정입니다. 관련 없는 값일 수 있습니다"},
+          el("span",{}, (sure ? "✅ " : "⚠️ ") + k), el("span",{}, v))))] : null,
+    el("h4",{}, n.stages.length ? MODE_KO[n.mode] || "구성" : "단계"),
+    n.stages.length ? n.stages.map((s, i) => el("div",{class:"stg"}, el("span",{class:"no" + (numbered ? "" : " pt")}, numbered ? i+1 : "·"),
+      el("div",{}, el("div", s.src ? {class:"tt", title:"원문: " + s.src} : {class:"tt"}, s.title), s.refs.length ? el("div",{class:"chips"}, s.refs.map(r => refChip(r))) : null)))
+      : el("p",{}, ["mcp","cli"].includes(n.kind) ? "문서가 아니라서 단계가 없습니다." : "단계로 볼 만한 제목이나 번호 목록을 찾지 못했습니다."),
+    el("h4",{}, `사용하는 것 · ${out.length}`),
+    out.length ? el("div",{class:"chips"}, out.map(e => refChip(e.to, e.where === "부속 파일"))) : el("p",{},"문서에 적힌 참조가 없습니다."),
+    el("h4",{}, `사용되는 곳 · ${inc.length}`),
+    inc.length ? el("div",{class:"chips"}, inc.map(e => refChip(e.from, e.where === "부속 파일"))) : el("p",{},"이 항목을 이름으로 부르는 문서가 없습니다."));
+}
+["#anaQ","#anaExt","#anaIdle","#anaLinked","#anaHot"].forEach(s => $(s).addEventListener("input", renderMap));
+$("#anaFresh").addEventListener("click", () => loadAnalysis(true));
+window.addEventListener("resize", () => { if ($("#v-ana").classList.contains("on")) renderMap(); });
+
+/* ---------- 시작 ---------- */
+document.querySelectorAll(".tabs button").forEach(btn => btn.addEventListener("click", () => {
+  document.querySelectorAll(".tabs button").forEach(x => x.classList.toggle("on", x === btn));
+  document.querySelectorAll(".view").forEach(v => v.classList.toggle("on", v.id === "v-" + btn.dataset.view));
+  if (btn.dataset.view === "ana") loadAnalysis(false);
+}));
+async function load(keep){
+  try { S = await api("/api/state"); } catch(e){ toast(e.message, true); return false; }
+  renderPalette(); renderConf();
+  if (keep && flow) { renderFlowBar(); renderCanvas(); }                 // 편집 중이면 그대로 둔다
+  else pickFlow(flow && S.flows.some(f => f.id === flow.id) ? flow.id : (S.flows[0] ? S.flows[0].id : null));
+  return true;
+}
+$("#reload").addEventListener("click", async () => { if (await load(dirty)) toast("설정 파일을 다시 읽었습니다"); });
+window.addEventListener("beforeunload", e => { if (dirty) e.preventDefault(); });
+load();
+</script>
+</body>
+</html>
