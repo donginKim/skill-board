@@ -95,8 +95,6 @@ Python 3.9 이상, 추가 설치 없음. 포트를 고정하려면 `BOARD_PORT`�
 - 로그인할 때 자동으로 띄우려면 `~/Library/LaunchAgents`에 로그인 항목(plist)을 두고 `launchctl bootstrap gui/$(id -u) <plist>`로 등록합니다. 로그인 항목은 터미널의 `PATH`를 물려받지 않으므로 `claude`·`codex` 등이 있는 경로를 `EnvironmentVariables`의 `PATH`에 넣어야 합니다.
 - 코드를 고친 뒤에는 `launchctl kickstart -k gui/$(id -u)/<Label>`로 다시 띄워야 반영됩니다. 로그는 `~/.claude/board/server.log`에 남습니다.
 
-- Claude Code 안에서 `/board`를 입력하면 `open.sh`가 보드를 브라우저로 엽니다. 이 명령은 `~/.claude/skills/board/SKILL.md`에 있습니다(저장소 밖).
-
 ## MCP 서버의 종류
 
 사용자 범위(`~/.claude.json`의 `mcpServers`) 서버는 정의를 보관하고 설정에서 빼는 방식으로 켜고 끕니다. 그 밖의 서버는 어디서 온 것인지 갈라서 보여 주고, 차단 목록으로 켜고 끕니다.
