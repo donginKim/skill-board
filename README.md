@@ -6,7 +6,7 @@
 
 ```
 /plugin marketplace add <이 저장소 주소 또는 내려받은 폴더 경로>
-/plugin install skill-board@claude-board
+/plugin install skill-board@skill-board
 ```
 
 그다음 Claude Code에서 아래 명령으로 엽니다. 서버가 없으면 띄운 뒤 브라우저로 엽니다.
